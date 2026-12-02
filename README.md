@@ -17,11 +17,17 @@ Runs in 2 modes:
 |------|-------------|
 | `gsc_list_sites` | List all your Search Console properties |
 | `gsc_search_analytics` | Query clicks, impressions, CTR, and position |
+| `gsc_page_overview` | Compact page-level overview: top-level pages plus deeper pages grouped by path |
 | `gsc_inspect_url` | Check if a URL is indexed |
 | `gsc_list_sitemaps` | List submitted sitemaps |
 | `gsc_get_sitemap` | Get sitemap details |
 | `gsc_submit_sitemap` | Submit a new sitemap |
 | `gsc_delete_sitemap` | Remove a sitemap |
+
+### Branded queries and fresh data in `gsc_search_analytics`
+
+- **Branded classification**: add `brandedClassification` to `dimensions` to split results into `BRANDED` and `NON_BRANDED` queries, or pass `brandedClassification: "BRANDED"` / `"NON_BRANDED"` to filter to one of them. The classification is Google's own (the same as the branded queries filter in Search Console).
+- **Data state**: `dataState: "final"` (the default) returns complete data only. `dataState: "all"` also includes the most recent, still-changing data, and the response summary then includes `firstIncompleteDate` when Google reports one. When you pass `dataState`, the summary echoes it back; calls without it return the same output as before.
 
 ## 1. Create your Google credentials
 
