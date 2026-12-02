@@ -12,8 +12,12 @@ export interface SearchAnalyticsQuery {
     | "page"
     | "query"
     | "searchAppearance"
+    | "BRANDED_CLASSIFICATION"
   )[];
   type?: "web" | "image" | "video" | "news" | "discover" | "googleNews";
+  // FINAL = complete data only (the API default); ALL = also include the
+  // most recent, still-changing ("fresh") data
+  dataState?: "FINAL" | "ALL";
   dimensionFilterGroups?: {
     groupType?: "and";
     filters: {
@@ -33,6 +37,15 @@ export interface SearchAnalyticsRow {
   impressions: number;
   ctr: number;
   position: number;
+}
+
+export interface SearchAnalyticsResult {
+  rows: SearchAnalyticsRow[];
+  // With dataState ALL, Google reports which dates are still incomplete
+  metadata?: {
+    firstIncompleteDate?: string;
+    firstIncompleteHour?: string;
+  };
 }
 
 export interface UrlInspectionResult {
@@ -111,6 +124,16 @@ export class GSCClient {
   async querySearchAnalytics(
     query: SearchAnalyticsQuery
   ): Promise<SearchAnalyticsRow[]> {
+    return (await this.querySearchAnalyticsWithMetadata(query)).rows;
+  }
+
+  /**
+   * Query search analytics data, also returning the response metadata
+   * (e.g. firstIncompleteDate when dataState is ALL)
+   */
+  async querySearchAnalyticsWithMetadata(
+    query: SearchAnalyticsQuery
+  ): Promise<SearchAnalyticsResult> {
     const response = await this.searchconsole.searchanalytics.query({
       siteUrl: query.siteUrl,
       requestBody: {
@@ -120,20 +143,28 @@ export class GSCClient {
         type: query.type,
         dimensionFilterGroups: query.dimensionFilterGroups,
         aggregationType: query.aggregationType,
+        dataState: query.dataState,
         rowLimit: query.rowLimit || 1000,
         startRow: query.startRow || 0,
       },
     });
 
-    return (
-      response.data.rows?.map((row) => ({
-        keys: row.keys || [],
-        clicks: row.clicks || 0,
-        impressions: row.impressions || 0,
-        ctr: row.ctr || 0,
-        position: row.position || 0,
-      })) || []
-    );
+    // metadata is newer than the bundled googleapis typings
+    const data = response.data as typeof response.data & {
+      metadata?: SearchAnalyticsResult["metadata"];
+    };
+
+    return {
+      rows:
+        data.rows?.map((row) => ({
+          keys: row.keys || [],
+          clicks: row.clicks || 0,
+          impressions: row.impressions || 0,
+          ctr: row.ctr || 0,
+          position: row.position || 0,
+        })) || [],
+      metadata: data.metadata || undefined,
+    };
   }
 
   /**

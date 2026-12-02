@@ -26,11 +26,12 @@ export const searchAnalyticsSchema = z.object({
         "page",
         "query",
         "searchAppearance",
+        "brandedClassification",
       ])
     )
     .optional()
     .describe(
-      "Dimensions to group results by (e.g., ['query', 'page', 'date'])"
+      "Dimensions to group results by (e.g., ['query', 'page', 'date']). 'brandedClassification' splits rows into BRANDED and NON_BRANDED queries."
     ),
   type: z
     .enum(["web", "image", "video", "news", "discover", "googleNews"])
@@ -50,6 +51,18 @@ export const searchAnalyticsSchema = z.object({
     .enum(["DESKTOP", "MOBILE", "TABLET"])
     .optional()
     .describe("Filter by device type"),
+  brandedClassification: z
+    .enum(["BRANDED", "NON_BRANDED"])
+    .optional()
+    .describe(
+      "Only include branded or non-branded queries, as classified by Google"
+    ),
+  dataState: z
+    .enum(["final", "all"])
+    .optional()
+    .describe(
+      "'final' (default) returns complete data only; 'all' also includes the most recent, still-changing (fresh) data"
+    ),
   rowLimit: z
     .number()
     .min(1)
@@ -175,7 +188,7 @@ export const TOOL_DEFINITIONS = [
   {
     name: "gsc_search_analytics",
     description:
-      "Query search analytics data from Google Search Console. Get clicks, impressions, CTR, and position data. You can group by dimensions (date, country, device, page, query) and filter by various criteria.",
+      "Query search analytics data from Google Search Console. Get clicks, impressions, CTR, and position data. You can group by dimensions (date, country, device, page, query, searchAppearance, brandedClassification) and filter by various criteria, including branded vs non-branded queries. Set dataState to 'all' to include fresh (not yet final) data.",
     inputSchema: {
       type: "object" as const,
       properties: {
@@ -203,9 +216,11 @@ export const TOOL_DEFINITIONS = [
               "page",
               "query",
               "searchAppearance",
+              "brandedClassification",
             ],
           },
-          description: "Dimensions to group results by",
+          description:
+            "Dimensions to group results by. 'brandedClassification' splits rows into BRANDED and NON_BRANDED queries.",
         },
         type: {
           type: "string",
@@ -228,6 +243,18 @@ export const TOOL_DEFINITIONS = [
           type: "string",
           enum: ["DESKTOP", "MOBILE", "TABLET"],
           description: "Filter by device type",
+        },
+        brandedClassification: {
+          type: "string",
+          enum: ["BRANDED", "NON_BRANDED"],
+          description:
+            "Only include branded or non-branded queries, as classified by Google",
+        },
+        dataState: {
+          type: "string",
+          enum: ["final", "all"],
+          description:
+            "'final' (default) returns complete data only; 'all' also includes the most recent, still-changing (fresh) data",
         },
         rowLimit: {
           type: "number",
@@ -454,6 +481,14 @@ export async function handleToolCall(
           });
         }
 
+        if (params.brandedClassification) {
+          filters.push({
+            dimension: "BRANDED_CLASSIFICATION",
+            operator: "equals",
+            expression: params.brandedClassification,
+          });
+        }
+
         if (filters.length > 0) {
           dimensionFilterGroups.push({
             groupType: "and",
@@ -461,19 +496,21 @@ export async function handleToolCall(
           });
         }
 
-        const rows = await client.querySearchAnalytics({
+        // The tool takes camelCase like the other dimensions; send the API's
+        // canonical enum name for the newer branded classification dimension
+        const dimensions = params.dimensions?.map((d) =>
+          d === "brandedClassification" ? "BRANDED_CLASSIFICATION" : d
+        );
+
+        const { rows, metadata } = await client.querySearchAnalyticsWithMetadata({
           siteUrl: params.siteUrl,
           startDate: params.startDate,
           endDate: params.endDate,
-          dimensions: params.dimensions as (
-            | "date"
-            | "country"
-            | "device"
-            | "page"
-            | "query"
-            | "searchAppearance"
-          )[],
+          dimensions,
           type: params.type,
+          dataState: params.dataState
+            ? (params.dataState.toUpperCase() as "FINAL" | "ALL")
+            : undefined,
           dimensionFilterGroups:
             dimensionFilterGroups.length > 0 ? dimensionFilterGroups : undefined,
           rowLimit: params.rowLimit,
@@ -499,6 +536,11 @@ export async function handleToolCall(
           totalImpressions,
           averageCtr: avgCtr,
           averagePosition: avgPosition,
+          dataState: params.dataState ?? "final",
+          // Dates on or after this one are still incomplete (dataState 'all')
+          ...(metadata?.firstIncompleteDate
+            ? { firstIncompleteDate: metadata.firstIncompleteDate }
+            : {}),
         };
 
         return {
