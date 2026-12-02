@@ -27,7 +27,7 @@ Runs in 2 modes:
 ### Branded queries and fresh data in `gsc_search_analytics`
 
 - **Branded classification**: add `brandedClassification` to `dimensions` to split results into `BRANDED` and `NON_BRANDED` queries, or pass `brandedClassification: "BRANDED"` / `"NON_BRANDED"` to filter to one of them. The classification is Google's own (the same as the branded queries filter in Search Console).
-- **Data state**: `dataState: "final"` (the default) returns complete data only. `dataState: "all"` also includes the most recent, still-changing data, and the response summary then includes `firstIncompleteDate` when Google reports one.
+- **Data state**: `dataState: "final"` (the default) returns complete data only. `dataState: "all"` also includes the most recent, still-changing data, and the response summary then includes `firstIncompleteDate` when Google reports one. When you pass `dataState`, the summary echoes it back; calls without it return the same output as before.
 
 ## 1. Create your Google credentials
 

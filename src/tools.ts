@@ -536,7 +536,9 @@ export async function handleToolCall(
           totalImpressions,
           averageCtr: avgCtr,
           averagePosition: avgPosition,
-          dataState: params.dataState ?? "final",
+          // Only echo dataState when the caller set it, so the output of
+          // existing calls stays exactly as before
+          ...(params.dataState ? { dataState: params.dataState } : {}),
           // Dates on or after this one are still incomplete (dataState 'all')
           ...(metadata?.firstIncompleteDate
             ? { firstIncompleteDate: metadata.firstIncompleteDate }
